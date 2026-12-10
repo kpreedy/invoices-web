@@ -1,5 +1,5 @@
 // Keeps the app working offline. Bump VERSION when the app changes.
-const VERSION = 'invoices-v1';
+const VERSION = 'invoices-v2';
 const FILES = ['./', 'index.html', 'app.js', 'jspdf.umd.min.js', 'manifest.webmanifest',
   'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
 self.addEventListener('install', e => {

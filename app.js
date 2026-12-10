@@ -16,28 +16,52 @@ const use=n=>window.claude&&window.claude.use?window.claude.use(n):Promise.resol
 const KEY='classInvoices.v2';
 const CAP=window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()?window.Capacitor.Plugins:null;
 
-/* Class list from trishinewellness.com (Mat classes, Reformer classes, Pre/Postnatal) */
-const SITE_CLASSES=[
- {name:'Vinyasa Flow',studio:'mat',kind:'yoga'},{name:'Hatha Yoga',studio:'mat',kind:'yoga'},{name:'MFR',studio:'mat',kind:'yoga'},
- {name:'Yin & Release',studio:'mat',kind:'yoga'},{name:'Restorative & Relax',studio:'mat',kind:'yoga'},{name:'Prenatal Friendly Yoga',studio:'mat',kind:'yoga'},
- {name:'Pilates Mat',studio:'mat',kind:'pilates'},
- {name:'Align',studio:'reformer',kind:'pilates'},{name:'Mixed Levels',studio:'reformer',kind:'pilates'},{name:'Strong',studio:'reformer',kind:'pilates'},
- {name:'Mums & Bubs',studio:'reformer',kind:'pilates'},
- {name:'Workshop',studio:'any',kind:'workshop'}];
+/* Tri Shine regular timetables (trishinewellness.com/allclasses). Days: 0=Sun … 6=Sat */
+const RM='Reformer Mixed Levels',RA='Reformer Align',RS='Reformer Strong',RB='Reformer Mums & Bubs';
+const TT={
+ mat:{1:[['17:30','Hatha'],['18:45','Yin & Release']],
+  2:[['06:00','Advanced Vinyasa'],['17:45','Warm Flow'],['19:00','Restorative & Reiki']],
+  3:[['06:15','Mat Pilates'],['09:30','Vinyasa'],['12:00','Hatha'],['17:30','Vinyasa'],['18:45','Yin & Release']],
+  4:[['17:45','Advanced Vinyasa'],['19:00','Yin & Astrology']],
+  5:[['06:15','Vinyasa'],['12:00','Vinyasa'],['18:00','Vinyasa']],
+  6:[['08:00','Vinyasa'],['09:15','Hatha'],['17:00','Community Yoga']],
+  0:[['08:00','Mat Pilates'],['09:15','Slow Flow'],['17:00','Yin & Release']]},
+ reformer:{1:[['06:30',RM],['09:30',RM],['10:30',RB],['12:00',RM],['17:30',RA],['18:30',RM]],
+  2:[['06:00',RM],['09:00',RM],['16:30',RM],['17:30',RM],['18:30',RM]],
+  3:[['06:30',RM],['09:30',RM],['10:30',RB],['12:00',RM],['17:30',RA],['18:30',RM]],
+  4:[['06:00',RM],['09:00',RM],['16:30',RM],['17:30',RM],['18:30',RM]],
+  5:[['06:30',RS],['07:30',RM],['09:30',RM],['10:30',RA],['12:00',RM],['17:30',RM]],
+  6:[['08:00',RM],['09:00',RM],['10:00',RM]],
+  0:[['08:00',RM],['09:00',RS],['10:00',RM],['15:00',RA],['16:00',RM]]}};
+function schedFor(iso,type){
+  if(!iso||type==='workshop')return [];
+  return TT[type][pd(iso).getDay()]||[];
+}
+const MAT_YOGA=['Hatha','Yin & Release','Vinyasa','Advanced Vinyasa','Warm Flow','Slow Flow','Restorative & Reiki','Yin & Astrology','Community Yoga','MFR','Prenatal Friendly Yoga'];
+const SITE_CLASSES=[...MAT_YOGA.map(n=>({name:n,studio:'mat',kind:'yoga'})),{name:'Mat Pilates',studio:'mat',kind:'pilates'},
+ ...[RM,RA,RS,RB].map(n=>({name:n,studio:'reformer',kind:'reformer'})),{name:'Workshop',studio:'any',kind:'workshop'}];
+const OLD_SITE=['Vinyasa Flow','Hatha Yoga','MFR','Yin & Release','Restorative & Relax','Prenatal Friendly Yoga','Pilates Mat','Align','Mixed Levels','Strong','Mums & Bubs','Workshop'];
+const OLD_REF=['Align','Mixed Levels','Strong','Mums & Bubs'];
 const DEF={name:'',abn:'',email:'',phone:'',bank:{bank:'',accName:'',bsb:'',accNo:''},
  billTo:['TRI SHINE Wellness','92 638 042 412','claire@trishinewellness.com','0411 603 227'],nextNo:'',
  yoga:[{upTo:10,fee:60},{upTo:15,fee:70},{upTo:20,fee:80},{upTo:null,fee:90}],pilates:[{upTo:null,fee:40}],
- classes:SITE_CLASSES,times:['09:15','10:30','17:00','17:30','17:45','18:45','19:00']};
-const KINDS={yoga:'Yoga',pilates:'Pilates',workshop:'Workshop'},STUDIOS={mat:'Mat',reformer:'Reformer',any:'Either'};
+ reformer:{probation:30,probationFee:35,std:[{upTo:null,fee:40}],months:12,senior:[{upTo:5,fee:40},{upTo:null,fee:50}]},
+ reformerStart:'',reformerPrior:0,lastType:'mat',classes:SITE_CLASSES,v:3};
+const KINDS={yoga:'Yoga',pilates:'Mat Pilates',reformer:'Reformer',workshop:'Workshop'},STUDIOS={mat:'Mat',reformer:'Reformer',any:'Either'};
+const TYPES={mat:'Yoga (Mat)',reformer:'Reformer',workshop:'Workshop'};
+const to12=t=>{let [h,m]=t.split(':').map(Number);const ap=h<12?'am':'pm';h=h%12||12;return h+':'+pad(m)+ap};
 
 let S=null,LOGO='',LOGO_WH=[1,1],mode='memory',db=null,ref=null,logoRef=null,writing=Promise.resolve(),tm=null;
-let editing=null,feeTouched=false,filter='all',kindSel='yoga',setOpen=false,statusMsg='',onboardEdit=false;
+let lastDate='',editing=null,feeTouched=false,typeSel='mat',kindSel='yoga',setOpen=false,statusMsg='',onboardEdit=false;
 const clone=o=>JSON.parse(JSON.stringify(o));
 
 function norm(x){
-  const s=Object.assign(clone(DEF),x.settings||{});s.bank=Object.assign(clone(DEF.bank),s.bank||{});
-  const fix=e=>Object.assign({kind:'yoga'},e);
-  return {v:2,settings:s,current:{entries:((x.current||{}).entries||[]).map(fix),invDate:(x.current||{}).invDate},
+  const old=x.settings||{},s=Object.assign(clone(DEF),old);s.bank=Object.assign(clone(DEF.bank),s.bank||{});
+  s.reformer=Object.assign(clone(DEF.reformer),old.reformer||{});
+  if(!(old.v>=3)){s.v=3;const own=(old.classes||[]).filter(c=>!OLD_SITE.includes(c.name)&&!SITE_CLASSES.some(x=>x.name===c.name));
+    s.classes=[...clone(SITE_CLASSES),...own.map(c=>c.studio==='reformer'&&c.kind==='pilates'?Object.assign({},c,{kind:'reformer'}):c)];delete s.times}
+  const fix=e=>{const o=Object.assign({kind:'yoga'},e);if(o.kind==='pilates'&&(OLD_REF.includes(o.desc)||/^reformer/i.test(o.desc)))o.kind='reformer';return o};
+  return {v:3,settings:s,current:{entries:((x.current||{}).entries||[]).map(fix),invDate:(x.current||{}).invDate},
     history:(x.history||[]).map(h=>Object.assign({},h,{entries:h.entries.map(fix)}))};
 }
 function setLogo(src){LOGO=src||'';if(!LOGO)return;const im=new Image();im.onload=()=>{LOGO_WH=[im.naturalWidth,im.naturalHeight]};im.src=LOGO}
@@ -96,23 +120,38 @@ function ask(title,body,ok){
 
 /* ---------- fees ---------- */
 const sortT=t=>t.slice().sort((a,b)=>(a.upTo??1e9)-(b.upTo??1e9));
-function fee(kind,n){if(kind==='workshop')return null;const t=sortT(S.settings[kind]||[]);const r=t.find(x=>x.upTo==null||n<=x.upTo);return r?r.fee:null}
-function tierText(kind){
+const tierFee=(t,n)=>{const r=sortT(t||[]).find(x=>x.upTo==null||n<=x.upTo);return r?r.fee:null};
+const tierStr=t=>{t=sortT(t);if(t.length===1&&t[0].upTo==null)return money(t[0].fee).replace('.00','');
+  let lo=1;return t.map(x=>{const s=x.upTo==null?lo+'+':lo+'–'+x.upTo;lo=(x.upTo||0)+1;return s+' '+money(x.fee).replace('.00','')}).join(' · ')};
+const addMonths=(iso,m)=>{const d=pd(iso);d.setMonth(d.getMonth()+Number(m||0));return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+/* Reformer: probation for the first N reformer classes, then the standard rate, then the after-a-year rate */
+function reformerInfo(ctx){
+  const R=S.settings.reformer,date=ctx.date||todayISO(),key=date+(ctx.time||'99:99');
+  const all=[...S.history.flatMap(h=>h.entries),...S.current.entries];
+  const n=Number(S.settings.reformerPrior||0)+all.filter(e=>e.kind==='reformer'&&e.id!==ctx.id&&(e.date+e.time)<key).length+1;
+  if(n<=Number(R.probation))return {stage:'probation',n,fee:()=>Number(R.probationFee)};
+  const st=S.settings.reformerStart,senior=st&&date>=addMonths(st,R.months);
+  return senior?{stage:'senior',n,fee:p=>tierFee(R.senior,p)}:{stage:'std',n,since:st?addMonths(st,R.months):'',fee:p=>tierFee(R.std,p)};
+}
+function fee(kind,n,ctx){
+  if(kind==='workshop')return null;
+  if(kind==='reformer')return reformerInfo(ctx||{}).fee(n);
+  return tierFee(S.settings[kind],n);
+}
+function feeHint(kind,ctx){
   if(kind==='workshop')return 'Workshops: enter the fee';
-  const t=sortT(S.settings[kind]);if(t.length===1&&t[0].upTo==null)return money(t[0].fee)+' per class';
-  let lo=1;return t.map(x=>{const s=x.upTo==null?lo+'+':lo+'–'+x.upTo;lo=(x.upTo||0)+1;return s+' '+money(x.fee).replace('.00','')}).join(' · ');
+  if(kind==='reformer'){const R=S.settings.reformer,i=reformerInfo(ctx);
+    if(i.stage==='probation')return `Probation: reformer class ${i.n} of ${R.probation} · ${money(R.probationFee).replace('.00','')}`;
+    if(i.stage==='senior')return `After ${R.months} months: ${tierStr(R.senior)}`;
+    return `${tierStr(R.std)} per class`+(i.since?` · from ${nice(i.since)}: ${tierStr(R.senior)}`:' · add your reformer start date in Invoice settings for the after-a-year rate')}
+  return tierStr(S.settings[kind])+(kind==='pilates'?' per class':'');
 }
 const findClass=n=>{const l=String(n).trim().toLowerCase();if(!l)return null;const c=S.settings.classes;
-  return c.find(x=>x.name.toLowerCase()===l)||c.find(x=>x.name.toLowerCase().includes(l)||l.includes(x.name.toLowerCase()))||null};
-
-function suggest(iso){
-  const wd=pd(iso).getDay();
-  const all=[...S.current.entries,...S.history.flatMap(h=>h.entries)].filter(e=>pd(e.date).getDay()===wd&&e.date!==iso);
-  if(!all.length)return null;
-  const last=all.map(e=>e.date).sort().pop(),done=S.current.entries.filter(e=>e.date===iso).map(e=>e.time);
-  const g=sortE(all.filter(e=>e.date===last)).find(e=>!done.includes(e.time));if(!g)return null;
-  const c=findClass(g.desc);return {time:g.time,desc:c?c.name:g.desc,kind:c?c.kind:g.kind};
-}
+  return c.find(x=>x.name.toLowerCase()===l)||null};
+const typeOfKind=k=>k==='reformer'?'reformer':k==='workshop'?'workshop':'mat';
+const kindFor=(name,type)=>{const c=findClass(name);if(c)return c.kind;return type==='reformer'?'reformer':type==='workshop'?'workshop':'yoga'};
+/* times this person has taught on a weekday, to mark their usual classes */
+function usual(){const u=new Set();[...S.current.entries,...S.history.flatMap(h=>h.entries)].forEach(e=>u.add(pd(e.date).getDay()+'|'+e.time));return u}
 
 /* ---------- views ---------- */
 function headerHTML(tot,cur){
@@ -141,6 +180,14 @@ function readDetails(s){
   s.bank={bank:$('#s_bank').value.trim(),accName:$('#s_acc').value.trim(),bsb:$('#s_bsb').value.trim(),accNo:$('#s_no2').value.trim()};
 }
 
+const getP=p=>p.split('.').reduce((o,k)=>o[k],S.settings);
+const setP=(p,v)=>{const ks=p.split('.'),last=ks.pop();ks.reduce((o,k)=>o[k],S.settings)[last]=v};
+function tierEd(path,label,bare){const t=sortT(getP(path));return `<div class="tiers" data-kind="${path}">${label?`<div class="flab">${label}</div>`:''}
+    ${t.map((x,i,a)=>`<div class="tier">${x.upTo==null?`<span class="tl">${i?esc(a[i-1].upTo+1)+' or more':'Any number'}</span>`
+      :`<span>Up to</span><input type="number" min="1" data-f="upTo" data-i="${i}" value="${esc(x.upTo)}" aria-label="Up to attendees"><span>people</span>`}<span class="dol">$</span>
+      <input type="number" min="0" step="0.01" data-f="fee" data-i="${i}" value="${esc(x.fee)}" aria-label="Fee">
+      ${a.length>1?`<button type="button" class="x" data-rm="${i}" aria-label="Remove price break">×</button>`:''}</div>`).join('')}
+    <button type="button" class="sec sm" data-addt="${path}">Add price break</button></div>`}
 function render(){
   if(!S){$('#root').innerHTML=headerHTML()+`<main><section class="card"><h2>Set up your invoice</h2>
     <p class="intro">These details go on every invoice. You can change them later in Invoice settings.</p>
@@ -148,20 +195,19 @@ function render(){
     <p class="foot">${mode==='cloud'?'Your details are private to you.':mode==='device'?'Everything is saved on this phone.':'Saved on this device only.'}</p></section></main>`;
     $('#ob').onsubmit=ev=>{ev.preventDefault();S=norm({});readDetails(S.settings);if(!S.settings.name){$('#s_name').focus();return}render();save()};return}
   const s=S.settings,cur=sortE(S.current.entries),tot=sum(cur);
-  const shown=s.classes.filter(c=>filter==='all'||c.studio===filter||c.studio==='any');
   $('#root').innerHTML=headerHTML(tot,cur)+`<main>
 <section class="card add" aria-labelledby="addh">
   <h2 id="addh">${editing?'Edit class':'Log a class'}</h2>
   <form id="f" autocomplete="off">
-    <div class="row2"><label>Date<input type="date" id="fdate" required></label><label>Time<input type="time" id="ftime" required></label></div>
-    <div class="chips" id="tchips">${s.times.map(t=>`<button type="button" class="chip" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>
-    <div class="flab">Class</div>
-    <div class="seg" role="group" aria-label="Show classes">${['all','mat','reformer'].map(k=>`<button type="button" data-fl="${k}" aria-pressed="${filter===k}">${k==='all'?'All':STUDIOS[k]}</button>`).join('')}</div>
-    <div class="chips" id="cchips">${shown.map(c=>`<button type="button" class="chip k-${c.kind}" data-c="${esc(c.name)}">${esc(c.name)}</button>`).join('')}</div>
-    <label><span class="vh">Class name</span><input id="fdesc" list="classes" required placeholder="Tap a class or type one"></label>
-    <datalist id="classes">${s.classes.map(c=>`<option value="${esc(c.name)}">`).join('')}</datalist>
-    <div class="flab">Fee type</div>
-    <div class="seg" role="group" aria-label="Fee type" id="kseg">${Object.keys(KINDS).map(k=>`<button type="button" data-k="${k}">${KINDS[k]}</button>`).join('')}</div>
+    <label>Date<input type="date" id="fdate" required></label>
+    <div class="flab">Class type</div>
+    <div class="seg" role="group" aria-label="Class type" id="tseg">${Object.keys(TYPES).map(k=>`<button type="button" data-ty="${k}">${TYPES[k]}</button>`).join('')}</div>
+    <div class="flab" id="slotlab"></div>
+    <div class="slots" id="slots"></div>
+    <div class="row2"><label>Time<input type="time" id="ftime" required></label>
+      <label>Class<input id="fdesc" list="classes" required placeholder="Pick or type"></label></div>
+    <datalist id="classes"></datalist>
+    <div class="chips" id="cchips"></div>
     <div class="row2"><label>Attendees<input type="number" id="fno" inputmode="numeric" min="0" step="1"></label>
       <label>Fee ($)<input type="number" id="famt" inputmode="decimal" min="0" step="0.01" required></label></div>
     <p class="hint" id="feehint"></p>
@@ -191,12 +237,15 @@ function render(){
     <div class="logo-ed"><span class="flab">Logo <small>(optional)</small></span>
       <div class="btns"><label class="sec filebtn">${LOGO?'Change':'Add'} logo<input type="file" id="s_logo" accept="image/*"></label>${LOGO?'<button type="button" class="danger sm" id="s_nologo">Remove</button>':''}</div></div></div>
     <button type="button" class="pri" id="s_save">Save details</button></div>
-  <div class="grp"><h3>Fees</h3>${['yoga','pilates'].map(k=>`<div class="tiers" data-kind="${k}"><div class="flab">${KINDS[k]} classes</div>
-    ${sortT(s[k]).map((t,i,a)=>`<div class="tier">${t.upTo==null?`<span class="tl">${i?esc(a[i-1].upTo+1)+' or more':'Any number'}</span>`
-      :`<span>Up to</span><input type="number" min="1" data-f="upTo" data-i="${i}" value="${esc(t.upTo)}" aria-label="Up to attendees"><span>people</span>`}<span class="dol">$</span>
-      <input type="number" min="0" step="0.01" data-f="fee" data-i="${i}" value="${esc(t.fee)}" aria-label="Fee">
-      ${a.length>1?`<button type="button" class="x" data-rm="${i}" aria-label="Remove price break">×</button>`:''}</div>`).join('')}
-    <button type="button" class="sec sm" data-addt="${k}">Add price break</button></div>`).join('')}
+  <div class="grp"><h3>Fees</h3>
+    ${tierEd('yoga','Yoga classes')}${tierEd('pilates','Mat Pilates classes')}
+    <div class="tiers"><div class="flab">Reformer classes</div>
+      <div class="row2"><label>Started teaching reformer<input type="date" id="r_start" value="${esc(s.reformerStart)}"></label>
+        <label>Reformer classes taught before this app<input type="number" min="0" id="r_prior" value="${esc(s.reformerPrior)}"></label></div>
+      <div class="tier"><span>First</span><input type="number" min="0" id="r_prob" value="${esc(s.reformer.probation)}" aria-label="Probation classes"><span>classes (probation)</span><span class="dol">$</span><input type="number" min="0" step="0.01" id="r_pfee" value="${esc(s.reformer.probationFee)}" aria-label="Probation fee"></div>
+      <div class="sub">Then</div>${tierEd('reformer.std','',true)}
+      <div class="sub">After <input type="number" min="1" id="r_months" value="${esc(s.reformer.months)}" aria-label="Months"> months teaching reformer</div>${tierEd('reformer.senior','',true)}
+    </div>
     <p class="hint">Workshops have no set rate – you enter the fee each time. Any fee can be changed when you log a class.</p></div>
   <div class="grp"><h3>Classes</h3><ul class="cls">${s.classes.map((c,i)=>`<li>
     <input data-ci="${i}" data-cf="name" value="${esc(c.name)}" aria-label="Class name">
@@ -204,8 +253,6 @@ function render(){
     <select data-ci="${i}" data-cf="kind" aria-label="Fee type">${Object.keys(KINDS).map(k=>`<option value="${k}"${c.kind===k?' selected':''}>${KINDS[k]}</option>`).join('')}</select>
     <button type="button" class="x" data-crm="${i}" aria-label="Remove ${esc(c.name)}">×</button></li>`).join('')}</ul>
     <div class="btns"><button type="button" class="sec sm" id="c_add">Add class</button><button type="button" class="sec sm" id="c_reset">Reset to Tri Shine list</button></div></div>
-  <div class="grp"><h3>Usual times</h3><textarea id="s_tm" rows="3" aria-label="Usual times, one per line">${esc(s.times.join('\n'))}</textarea>
-    <p class="hint">One per line, like 17:30. They show as quick-pick buttons.</p></div>
   <div class="grp"><h3>Backup</h3><p class="hint">Keep a copy of everything, or move it to another phone.</p>
     <div class="btns"><button type="button" class="sec sm" id="b_out">Download backup</button><label class="sec sm filebtn">Restore backup<input type="file" id="b_in" accept=".json,application/json"></label></div></div>
 </details>
@@ -214,40 +261,51 @@ function render(){
   bind();
 }
 
-function setKind(k){kindSel=k;$$('#kseg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k));
-  $('#feehint').textContent=tierText(k)+(k==='workshop'?'':' · you can change the fee');
+const ctx=()=>({date:$('#fdate').value,time:$('#ftime').value,id:editing});
+function setKind(k){kindSel=k;$('#feehint').textContent=feeHint(k,ctx())+(k==='workshop'?'':' · you can change the fee');
   $('#fno').required=k!=='workshop';autoFee()}
 function autoFee(){if(feeTouched)return;const n=$('#fno').value;
   if(kindSel==='workshop'){$('#famt').value='';return}
-  $('#famt').value=n===''?'':fee(kindSel,Number(n))}
-function pickClass(name){$('#fdesc').value=name;const c=findClass(name);if(c&&c.name===name)setKind(c.kind);mark()}
-function mark(){$$('#tchips .chip').forEach(b=>b.classList.toggle('on',b.dataset.t===$('#ftime').value));
-  $$('#cchips .chip').forEach(b=>b.classList.toggle('on',b.dataset.c===$('#fdesc').value))}
+  $('#famt').value=n===''?'':fee(kindSel,Number(n),ctx())}
+function setType(t,keep){
+  typeSel=t;$$('#tseg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.ty===t));
+  const cls=S.settings.classes.filter(c=>t==='workshop'?c.kind==='workshop':(c.studio===t||c.studio==='any')&&c.kind!=='workshop');
+  $('#classes').innerHTML=cls.map(c=>`<option value="${esc(c.name)}">`).join('');
+  $('#cchips').innerHTML=t==='workshop'?'':cls.map(c=>`<button type="button" class="chip" data-c="${esc(c.name)}">${esc(c.name)}</button>`).join('');
+  if(!keep){$('#ftime').value='';$('#fdesc').value=t==='workshop'?'Workshop':'';feeTouched=false}
+  renderSlots(!keep);setKind(kindFor($('#fdesc').value,t));mark();
+}
+function renderSlots(pickUsual){
+  const d=$('#fdate').value,sl=schedFor(d,typeSel),done=new Set(S.current.entries.filter(e=>e.date===d&&e.id!==editing).map(e=>e.time)),u=usual(),wd=d?pd(d).getDay():0;
+  $('#slotlab').textContent=typeSel==='workshop'||!d?'':(sl.length?nice(d):'No '+TYPES[typeSel].toLowerCase()+' classes on '+nice(d)+' – enter the time and class below');
+  $('#slots').innerHTML=sl.map(([t,n])=>`<button type="button" class="slot${done.has(t)?' done':''}${u.has(wd+'|'+t)?' usual':''}" data-t="${t}" data-n="${esc(n)}"><b>${to12(t)}</b><span>${esc(n)}</span>${done.has(t)?'<em>logged</em>':''}</button>`).join('');
+  if(pickUsual&&!editing){const g=sl.find(([t])=>u.has(wd+'|'+t)&&!done.has(t));if(g){$('#ftime').value=g[0];$('#fdesc').value=g[1]}}
+}
+function pickSlot(t,n){$('#ftime').value=t;$('#fdesc').value=n;feeTouched=false;setKind(kindFor(n,typeSel));mark()}
+function mark(){const t=$('#ftime').value,n=$('#fdesc').value;
+  $$('#slots .slot').forEach(b=>b.classList.toggle('on',b.dataset.t===t&&b.dataset.n===n));
+  $$('#cchips .chip').forEach(b=>b.classList.toggle('on',b.dataset.c===n))}
 function fillForm(e){
-  $('#fdate').value=e?e.date:todayISO();
-  if(e){$('#ftime').value=e.time;$('#fdesc').value=e.desc;$('#fno').value=e.no??'';$('#famt').value=e.amt;feeTouched=true;setKind(e.kind||'yoga')}
-  else applySuggest();
+  $('#fdate').value=e?e.date:(lastDate||todayISO());
+  if(e){setType(typeOfKind(e.kind),true);$('#ftime').value=e.time;$('#fdesc').value=e.desc;$('#fno').value=e.no??'';$('#famt').value=e.amt;feeTouched=true;renderSlots(false);setKind(e.kind||'yoga')}
+  else{$('#fno').value='';$('#famt').value='';setType(S.settings.lastType||'mat')}
   mark();
 }
-function applySuggest(){const g=suggest($('#fdate').value);
-  $('#ftime').value=g?g.time:'';$('#fdesc').value=g?g.desc:'';$('#fno').value='';$('#famt').value='';feeTouched=false;setKind(g?g.kind||'yoga':'yoga');mark()}
 
 function bind(){
   fillForm(editing&&S.current.entries.find(e=>e.id===editing));
-  $('#fdate').onchange=()=>{if(!editing)applySuggest()};
-  $('#ftime').oninput=mark;
-  $('#fdesc').oninput=()=>{const c=findClass($('#fdesc').value);if(c&&c.name.toLowerCase()===$('#fdesc').value.trim().toLowerCase())setKind(c.kind);mark()};
-  $('#tchips').onclick=ev=>{const b=ev.target.closest('.chip');if(b){$('#ftime').value=b.dataset.t;mark()}};
-  $('#cchips').onclick=ev=>{const b=ev.target.closest('.chip');if(b)pickClass(b.dataset.c)};
-  $$('[data-fl]').forEach(b=>b.onclick=()=>{filter=b.dataset.fl;$$('[data-fl]').forEach(x=>x.setAttribute('aria-pressed',x===b));
-    const s=S.settings;$('#cchips').innerHTML=s.classes.filter(c=>filter==='all'||c.studio===filter||c.studio==='any').map(c=>`<button type="button" class="chip k-${c.kind}" data-c="${esc(c.name)}">${esc(c.name)}</button>`).join('');mark()});
-  $$('#kseg button').forEach(b=>b.onclick=()=>{feeTouched=false;setKind(b.dataset.k)});
+  $('#fdate').onchange=()=>{if(editing){renderSlots(false);setKind(kindSel)}else setType(typeSel)};
+  $('#ftime').oninput=()=>{mark();if(kindSel==='reformer')setKind(kindSel)};
+  $('#fdesc').oninput=()=>{feeTouched=false;setKind(kindFor($('#fdesc').value,typeSel));mark()};
+  $('#tseg').onclick=ev=>{const b=ev.target.closest('[data-ty]');if(b)setType(b.dataset.ty)};
+  $('#slots').onclick=ev=>{const b=ev.target.closest('.slot');if(b)pickSlot(b.dataset.t,b.dataset.n)};
+  $('#cchips').onclick=ev=>{const b=ev.target.closest('.chip');if(b){$('#fdesc').value=b.dataset.c;feeTouched=false;setKind(kindFor(b.dataset.c,typeSel));mark()}};
   $('#fno').oninput=autoFee;$('#famt').oninput=()=>{feeTouched=true};
   $('#f').onsubmit=ev=>{ev.preventDefault();
     const no=$('#fno').value===''?null:Number($('#fno').value),amt=Number($('#famt').value);
     const e={date:$('#fdate').value,time:$('#ftime').value,desc:$('#fdesc').value.trim(),kind:kindSel,no,amt};
     if(!e.date||!e.time||!e.desc||$('#famt').value==='')return;
-    const auto=fee(kindSel,no||0);e.over=kindSel!=='workshop'&&auto!=null&&auto!==amt;
+    const auto=fee(kindSel,no||0,{date:e.date,time:e.time,id:editing});e.over=kindSel!=='workshop'&&auto!=null&&auto!==amt;S.settings.lastType=typeSel;lastDate=e.date;
     if(editing){Object.assign(S.current.entries.find(x=>x.id===editing),e);editing=null;toast('Updated')}
     else{S.current.entries.push({id:uid(),...e});toast('Added '+e.desc+' · '+money(e.amt))}
     render();save()};
@@ -266,18 +324,21 @@ function bind(){
   $('#s_save').onclick=()=>{readDetails(s);s.nextNo=$('#s_inv').value.trim();if(!s.name){toast('Add your name or business name');return}render();save();toast('Details saved')};
   $('#s_logo').onchange=ev=>{const f=ev.target.files[0];if(f)loadLogo(f)};
   if(LOGO)$('#s_nologo').onclick=()=>{setLogo('');saveLogo();render()};
-  $$('.tiers').forEach(box=>{const k=box.dataset.kind;
-    box.onchange=ev=>{const i=ev.target.dataset.i,f=ev.target.dataset.f;if(i==null)return;const t=sortT(s[k]);t[i][f]=Number(ev.target.value);s[k]=t;save();render()};
-    box.onclick=ev=>{const t=sortT(s[k]);
-      if(ev.target.dataset.rm!=null){t.splice(Number(ev.target.dataset.rm),1);if(!t.some(x=>x.upTo==null))t[t.length-1].upTo=null;s[k]=t;save();render()}
+  $$('.tiers[data-kind]').forEach(box=>{const k=box.dataset.kind;
+    box.onchange=ev=>{const i=ev.target.dataset.i,f=ev.target.dataset.f;if(i==null)return;const t=sortT(getP(k));t[i][f]=Number(ev.target.value);setP(k,t);save();render()};
+    box.onclick=ev=>{const t=sortT(getP(k));
+      if(ev.target.dataset.rm!=null){t.splice(Number(ev.target.dataset.rm),1);if(!t.some(x=>x.upTo==null))t[t.length-1].upTo=null;setP(k,t);save();render()}
       else if(ev.target.dataset.addt){const last=t[t.length-1],prev=t.length>1?t[t.length-2].upTo:0;
-        t.splice(t.length-1,0,{upTo:(prev||0)+5,fee:last.fee});s[k]=t;save();render()}}});
+        t.splice(t.length-1,0,{upTo:(prev||0)+5,fee:last.fee});setP(k,t);save();render()}}});
+  const num=(id,fn)=>{$(id).onchange=ev=>{fn(ev.target.value);save();render()}};
+  num('#r_start',v=>{s.reformerStart=v});num('#r_prior',v=>{s.reformerPrior=Math.max(0,Number(v)||0)});
+  num('#r_prob',v=>{s.reformer.probation=Math.max(0,Number(v)||0)});num('#r_pfee',v=>{s.reformer.probationFee=Number(v)||0});
+  num('#r_months',v=>{s.reformer.months=Math.max(1,Number(v)||12)});
   $('.cls').onchange=ev=>{const i=ev.target.dataset.ci;if(i==null)return;s.classes[i][ev.target.dataset.cf]=ev.target.value.trim?ev.target.value.trim():ev.target.value;save();render()};
   $('.cls').onclick=ev=>{if(ev.target.dataset.crm!=null){const [g]=s.classes.splice(Number(ev.target.dataset.crm),1);save();render();
     toast('Removed '+g.name,()=>{s.classes.push(g);save();render()})}};
   $('#c_add').onclick=()=>{s.classes.push({name:'New class',studio:'mat',kind:'yoga'});save();render();const ins=$$('.cls input');ins[ins.length-1].select()};
-  $('#c_reset').onclick=async()=>{if(await ask('Reset the class list?','Your class list goes back to the classes on the Tri Shine website. Classes you’ve already logged aren’t changed.','Reset')){s.classes=clone(SITE_CLASSES);save();render()}};
-  $('#s_tm').onchange=ev=>{s.times=ev.target.value.split('\n').map(x=>x.trim()).filter(x=>/^\d{1,2}:\d{2}$/.test(x)).map(x=>x.padStart(5,'0')).sort();save();render()};
+  $('#c_reset').onclick=async()=>{if(await ask('Reset the class list?','Your class list goes back to the classes on the Tri Shine timetable. Classes you’ve already logged aren’t changed.','Reset')){s.classes=clone(SITE_CLASSES);save();render()}};
   $('#b_out').onclick=()=>saveFile('Class invoices backup '+todayISO()+'.json',new Blob([JSON.stringify({app:'class-invoices',state:S,logo:LOGO})],{type:'application/json'}),'Backup saved');
   $('#b_in').onchange=async ev=>{const f=ev.target.files[0];if(!f)return;
     try{const j=JSON.parse(await f.text());if(!j.state||!j.state.settings)throw 0;
