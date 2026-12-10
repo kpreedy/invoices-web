@@ -16,23 +16,13 @@ const use=n=>window.claude&&window.claude.use?window.claude.use(n):Promise.resol
 const KEY='classInvoices.v2';
 const CAP=window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()?window.Capacitor.Plugins:null;
 
-/* Tri Shine regular timetables (trishinewellness.com/allclasses). Days: 0=Sun … 6=Sat */
-const RM='Reformer Mixed Levels',RA='Reformer Align',RS='Reformer Strong',RB='Reformer Mums & Bubs';
+/* Tri Shine regular class times (trishinewellness.com/allclasses). Only the times: the class itself is chosen when logging. Days: 0=Sun … 6=Sat */
 const TT={
- mat:{1:[['17:30','Hatha'],['18:45','Yin & Release']],
-  2:[['06:00','Advanced Vinyasa'],['17:45','Warm Flow'],['19:00','Restorative & Reiki']],
-  3:[['06:15','Mat Pilates'],['09:30','Vinyasa'],['12:00','Hatha'],['17:30','Vinyasa'],['18:45','Yin & Release']],
-  4:[['17:45','Advanced Vinyasa'],['19:00','Yin & Astrology']],
-  5:[['06:15','Vinyasa'],['12:00','Vinyasa'],['18:00','Vinyasa']],
-  6:[['08:00','Vinyasa'],['09:15','Hatha'],['17:00','Community Yoga']],
-  0:[['08:00','Mat Pilates'],['09:15','Slow Flow'],['17:00','Yin & Release']]},
- reformer:{1:[['06:30',RM],['09:30',RM],['10:30',RB],['12:00',RM],['17:30',RA],['18:30',RM]],
-  2:[['06:00',RM],['09:00',RM],['16:30',RM],['17:30',RM],['18:30',RM]],
-  3:[['06:30',RM],['09:30',RM],['10:30',RB],['12:00',RM],['17:30',RA],['18:30',RM]],
-  4:[['06:00',RM],['09:00',RM],['16:30',RM],['17:30',RM],['18:30',RM]],
-  5:[['06:30',RS],['07:30',RM],['09:30',RM],['10:30',RA],['12:00',RM],['17:30',RM]],
-  6:[['08:00',RM],['09:00',RM],['10:00',RM]],
-  0:[['08:00',RM],['09:00',RS],['10:00',RM],['15:00',RA],['16:00',RM]]}};
+ mat:{1:['17:30','18:45'],2:['06:00','17:45','19:00'],3:['06:15','09:30','12:00','17:30','18:45'],4:['17:45','19:00'],
+  5:['06:15','12:00','18:00'],6:['08:00','09:15','17:00'],0:['08:00','09:15','17:00']},
+ reformer:{1:['06:30','09:30','10:30','12:00','17:30','18:30'],2:['06:00','09:00','16:30','17:30','18:30'],3:['06:30','09:30','10:30','12:00','17:30','18:30'],
+  4:['06:00','09:00','16:30','17:30','18:30'],5:['06:30','07:30','09:30','10:30','12:00','17:30'],6:['08:00','09:00','10:00'],0:['08:00','09:00','10:00','15:00','16:00']}};
+const RM='Reformer Mixed Levels',RA='Reformer Align',RS='Reformer Strong',RB='Reformer Mums & Bubs';
 function schedFor(iso,type){
   if(!iso||type==='workshop')return [];
   return TT[type][pd(iso).getDay()]||[];
@@ -205,7 +195,7 @@ function render(){
     <div class="flab" id="slotlab"></div>
     <div class="slots" id="slots"></div>
     <div class="row2"><label>Time<input type="time" id="ftime" required></label>
-      <label>Class<input id="fdesc" list="classes" required placeholder="Pick or type"></label></div>
+      <label>Class<input id="fdesc" list="classes" required placeholder="Pick below"></label></div>
     <datalist id="classes"></datalist>
     <div class="chips" id="cchips"></div>
     <div class="row2"><label>Attendees<input type="number" id="fno" inputmode="numeric" min="0" step="1"></label>
@@ -278,12 +268,12 @@ function setType(t,keep){
 function renderSlots(pickUsual){
   const d=$('#fdate').value,sl=schedFor(d,typeSel),done=new Set(S.current.entries.filter(e=>e.date===d&&e.id!==editing).map(e=>e.time)),u=usual(),wd=d?pd(d).getDay():0;
   $('#slotlab').textContent=typeSel==='workshop'||!d?'':(sl.length?nice(d):'No '+TYPES[typeSel].toLowerCase()+' classes on '+nice(d)+' – enter the time and class below');
-  $('#slots').innerHTML=sl.map(([t,n])=>`<button type="button" class="slot${done.has(t)?' done':''}${u.has(wd+'|'+t)?' usual':''}" data-t="${t}" data-n="${esc(n)}"><b>${to12(t)}</b><span>${esc(n)}</span>${done.has(t)?'<em>logged</em>':''}</button>`).join('');
-  if(pickUsual&&!editing){const g=sl.find(([t])=>u.has(wd+'|'+t)&&!done.has(t));if(g){$('#ftime').value=g[0];$('#fdesc').value=g[1]}}
+  $('#slots').innerHTML=sl.map(t=>`<button type="button" class="slot${done.has(t)?' done':''}${u.has(wd+'|'+t)?' usual':''}" data-t="${t}" aria-label="${to12(t)}${done.has(t)?', logged':''}"><b>${to12(t)}</b>${done.has(t)?'<em>logged</em>':''}</button>`).join('');
+  if(pickUsual&&!editing){const g=sl.find(t=>u.has(wd+'|'+t)&&!done.has(t));if(g)$('#ftime').value=g}
 }
-function pickSlot(t,n){$('#ftime').value=t;$('#fdesc').value=n;feeTouched=false;setKind(kindFor(n,typeSel));mark()}
+function pickSlot(t){$('#ftime').value=t;if(kindSel==='reformer')setKind(kindSel);mark()}
 function mark(){const t=$('#ftime').value,n=$('#fdesc').value;
-  $$('#slots .slot').forEach(b=>b.classList.toggle('on',b.dataset.t===t&&b.dataset.n===n));
+  $$('#slots .slot').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
   $$('#cchips .chip').forEach(b=>b.classList.toggle('on',b.dataset.c===n))}
 function fillForm(e){
   $('#fdate').value=e?e.date:(lastDate||todayISO());
@@ -298,7 +288,7 @@ function bind(){
   $('#ftime').oninput=()=>{mark();if(kindSel==='reformer')setKind(kindSel)};
   $('#fdesc').oninput=()=>{feeTouched=false;setKind(kindFor($('#fdesc').value,typeSel));mark()};
   $('#tseg').onclick=ev=>{const b=ev.target.closest('[data-ty]');if(b)setType(b.dataset.ty)};
-  $('#slots').onclick=ev=>{const b=ev.target.closest('.slot');if(b)pickSlot(b.dataset.t,b.dataset.n)};
+  $('#slots').onclick=ev=>{const b=ev.target.closest('.slot');if(b)pickSlot(b.dataset.t)};
   $('#cchips').onclick=ev=>{const b=ev.target.closest('.chip');if(b){$('#fdesc').value=b.dataset.c;feeTouched=false;setKind(kindFor(b.dataset.c,typeSel));mark()}};
   $('#fno').oninput=autoFee;$('#famt').oninput=()=>{feeTouched=true};
   $('#f').onsubmit=ev=>{ev.preventDefault();
