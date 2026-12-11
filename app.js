@@ -28,7 +28,7 @@ function schedFor(iso,type){
   return TT[type][pd(iso).getDay()]||[];
 }
 const MAT_YOGA=['Hatha','Yin & Release','Vinyasa','Advanced Vinyasa','Warm Flow','Slow Flow','Restorative & Reiki','Yin & Astrology','Community Yoga','MFR','Prenatal Friendly Yoga'];
-const SITE_CLASSES=[...MAT_YOGA.map(n=>({name:n,studio:'mat',kind:'yoga'})),{name:'Mat Pilates',studio:'mat',kind:'pilates'},
+const SITE_CLASSES=[...MAT_YOGA.map(n=>({name:n,studio:'mat',kind:'yoga'})),{name:'Mat Pilates',studio:'mat',kind:'yoga'},
  ...[RM,RA,RS,RB].map(n=>({name:n,studio:'reformer',kind:'reformer'})),{name:'Workshop',studio:'any',kind:'workshop'}];
 const OLD_SITE=['Vinyasa Flow','Hatha Yoga','MFR','Yin & Release','Restorative & Relax','Prenatal Friendly Yoga','Pilates Mat','Align','Mixed Levels','Strong','Mums & Bubs','Workshop'];
 const OLD_REF=['Align','Mixed Levels','Strong','Mums & Bubs'];
@@ -36,8 +36,8 @@ const DEF={name:'',abn:'',email:'',phone:'',bank:{bank:'',accName:'',bsb:'',accN
  billTo:['TRI SHINE Wellness','92 638 042 412','claire@trishinewellness.com','0411 603 227'],nextNo:'',
  yoga:[{upTo:10,fee:60},{upTo:15,fee:70},{upTo:20,fee:80},{upTo:null,fee:90}],pilates:[{upTo:null,fee:40}],
  reformer:{probation:30,probationFee:35,std:[{upTo:null,fee:40}],months:12,senior:[{upTo:5,fee:40},{upTo:null,fee:50}]},
- reformerStart:'',reformerPrior:0,lastType:'mat',sendTo:'claire@trishinewellness.com',classes:SITE_CLASSES,v:3};
-const KINDS={yoga:'Yoga',pilates:'Mat Pilates',reformer:'Reformer',workshop:'Workshop'},STUDIOS={mat:'Mat',reformer:'Reformer',any:'Either'};
+ reformerStart:'',reformerPrior:0,lastType:'mat',sendTo:'claire@trishinewellness.com',classes:SITE_CLASSES,v:4};
+const KINDS={yoga:'Mat',reformer:'Reformer',workshop:'Workshop'},STUDIOS={mat:'Mat',reformer:'Reformer',any:'Either'};
 const TYPES={mat:'Yoga (Mat)',reformer:'Reformer',workshop:'Workshop'};
 const to12=t=>{let [h,m]=t.split(':').map(Number);const ap=h<12?'am':'pm';h=h%12||12;return h+':'+pad(m)+ap};
 
@@ -51,8 +51,9 @@ function norm(x){
   if(old.sendTo===undefined)s.sendTo=(s.billTo||[]).find(l=>/@/.test(l))||DEF.sendTo;
   if(!(old.v>=3)){s.v=3;const own=(old.classes||[]).filter(c=>!OLD_SITE.includes(c.name)&&!SITE_CLASSES.some(x=>x.name===c.name));
     s.classes=[...clone(SITE_CLASSES),...own.map(c=>c.studio==='reformer'&&c.kind==='pilates'?Object.assign({},c,{kind:'reformer'}):c)];delete s.times}
-  const fix=e=>{const o=Object.assign({kind:'yoga'},e);if(o.kind==='pilates'&&(OLD_REF.includes(o.desc)||/^reformer/i.test(o.desc)))o.kind='reformer';return o};
-  return {v:3,settings:s,current:{entries:((x.current||{}).entries||[]).map(fix),invDate:(x.current||{}).invDate},
+  if(!(old.v>=4)){s.v=4;s.classes=s.classes.map(c=>c.kind==='pilates'?Object.assign({},c,{kind:c.studio==='reformer'?'reformer':'yoga'}):c)}
+  const fix=e=>{const o=Object.assign({kind:'yoga'},e);if(o.kind==='pilates')o.kind=(OLD_REF.includes(o.desc)||/^reformer/i.test(o.desc))?'reformer':'yoga';return o};
+  return {v:4,settings:s,current:{entries:((x.current||{}).entries||[]).map(fix),invDate:(x.current||{}).invDate},
     history:(x.history||[]).map(h=>Object.assign({},h,{entries:h.entries.map(fix)}))};
 }
 function setLogo(src){LOGO=src||'';if(!LOGO)return;const im=new Image();im.onload=()=>{LOGO_WH=[im.naturalWidth,im.naturalHeight]};im.src=LOGO}
@@ -135,7 +136,7 @@ function feeHint(kind,ctx){
     if(i.stage==='probation')return `Probation: reformer class ${i.n} of ${R.probation} · ${money(R.probationFee).replace('.00','')}`;
     if(i.stage==='senior')return `After ${R.months} months: ${tierStr(R.senior)}`;
     return `${tierStr(R.std)} per class`+(i.since?` · from ${nice(i.since)}: ${tierStr(R.senior)}`:' · add your reformer start date in Invoice settings for the after-a-year rate')}
-  return tierStr(S.settings[kind])+(kind==='pilates'?' per class':'');
+  return tierStr(S.settings[kind]);
 }
 const findClass=n=>{const l=String(n).trim().toLowerCase();if(!l)return null;const c=S.settings.classes;
   return c.find(x=>x.name.toLowerCase()===l)||null};
@@ -232,7 +233,7 @@ function render(){
       <div class="btns"><label class="sec filebtn">${LOGO?'Change':'Add'} logo<input type="file" id="s_logo" accept="image/*"></label>${LOGO?'<button type="button" class="danger sm" id="s_nologo">Remove</button>':''}</div></div></div>
     <button type="button" class="pri" id="s_save">Save details</button></div>
   <div class="grp"><h3>Fees</h3>
-    ${tierEd('yoga','Yoga classes')}${tierEd('pilates','Mat Pilates classes')}
+    ${tierEd('yoga','Mat classes (yoga and Mat Pilates)')}
     <div class="tiers"><div class="flab">Reformer classes</div>
       <div class="row2"><label>Started teaching reformer<input type="date" id="r_start" value="${esc(s.reformerStart)}"></label>
         <label>Reformer classes taught before this app<input type="number" min="0" id="r_prior" value="${esc(s.reformerPrior)}"></label></div>
