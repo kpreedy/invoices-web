@@ -36,7 +36,7 @@ const DEF={name:'',abn:'',email:'',phone:'',bank:{bank:'',accName:'',bsb:'',accN
  billTo:['TRI SHINE Wellness','92 638 042 412','claire@trishinewellness.com','0411 603 227'],nextNo:'',
  yoga:[{upTo:10,fee:60},{upTo:15,fee:70},{upTo:20,fee:80},{upTo:null,fee:90}],pilates:[{upTo:null,fee:40}],
  reformer:{probation:30,probationFee:35,std:[{upTo:null,fee:40}],months:12,senior:[{upTo:5,fee:40},{upTo:null,fee:50}]},
- reformerStart:'',reformerPrior:0,lastType:'mat',classes:SITE_CLASSES,v:3};
+ reformerStart:'',reformerPrior:0,lastType:'mat',sendTo:'claire@trishinewellness.com',classes:SITE_CLASSES,v:3};
 const KINDS={yoga:'Yoga',pilates:'Mat Pilates',reformer:'Reformer',workshop:'Workshop'},STUDIOS={mat:'Mat',reformer:'Reformer',any:'Either'};
 const TYPES={mat:'Yoga (Mat)',reformer:'Reformer',workshop:'Workshop'};
 const to12=t=>{let [h,m]=t.split(':').map(Number);const ap=h<12?'am':'pm';h=h%12||12;return h+':'+pad(m)+ap};
@@ -48,6 +48,7 @@ const clone=o=>JSON.parse(JSON.stringify(o));
 function norm(x){
   const old=x.settings||{},s=Object.assign(clone(DEF),old);s.bank=Object.assign(clone(DEF.bank),s.bank||{});
   s.reformer=Object.assign(clone(DEF.reformer),old.reformer||{});
+  if(old.sendTo===undefined)s.sendTo=(s.billTo||[]).find(l=>/@/.test(l))||DEF.sendTo;
   if(!(old.v>=3)){s.v=3;const own=(old.classes||[]).filter(c=>!OLD_SITE.includes(c.name)&&!SITE_CLASSES.some(x=>x.name===c.name));
     s.classes=[...clone(SITE_CLASSES),...own.map(c=>c.studio==='reformer'&&c.kind==='pilates'?Object.assign({},c,{kind:'reformer'}):c)];delete s.times}
   const fix=e=>{const o=Object.assign({kind:'yoga'},e);if(o.kind==='pilates'&&(OLD_REF.includes(o.desc)||/^reformer/i.test(o.desc)))o.kind='reformer';return o};
@@ -163,10 +164,11 @@ function detailsFields(s){return `
   <fieldset><legend>Payment details</legend>
   <div class="row2"><label>Bank<input id="s_bank" value="${esc(s.bank.bank)}"></label><label>Account name<input id="s_acc" value="${esc(s.bank.accName)}"></label></div>
   <div class="row2"><label>BSB<input id="s_bsb" value="${esc(s.bank.bsb)}" inputmode="numeric"></label><label>Account no.<input id="s_no2" value="${esc(s.bank.accNo)}" inputmode="numeric"></label></div></fieldset>
-  <label>Bill to (one line each)<textarea id="s_bill" rows="4">${esc(s.billTo.join('\n'))}</textarea></label>`}
+  <label>Bill to (one line each)<textarea id="s_bill" rows="4">${esc(s.billTo.join('\n'))}</textarea></label>
+  <label>Email invoices to<input id="s_sendto" type="email" inputmode="email" value="${esc(s.sendTo||'')}" placeholder="name@example.com"></label>`}
 function readDetails(s){
   Object.assign(s,{name:$('#s_name').value.trim(),abn:$('#s_abn').value.trim(),phone:$('#s_phone').value.trim(),email:$('#s_email').value.trim(),
-    billTo:$('#s_bill').value.split('\n').map(x=>x.trim()).filter(Boolean)});
+    billTo:$('#s_bill').value.split('\n').map(x=>x.trim()).filter(Boolean),sendTo:$('#s_sendto').value.trim()});
   s.bank={bank:$('#s_bank').value.trim(),accName:$('#s_acc').value.trim(),bsb:$('#s_bsb').value.trim(),accNo:$('#s_no2').value.trim()};
 }
 
@@ -212,14 +214,16 @@ function render(){
     <span class="c">${esc(e.desc)}<small>${esc(KINDS[e.kind]||'')}${e.kind!=='workshop'||e.no?' · '+esc(e.no)+' attending':''}${e.over?' · fee changed':''}</small></span>
     <span class="a">${money(e.amt)}</span></button></li>`).join('')}</ul>`
    :`<p class="empty">Log each class above after you teach it. When the month’s done, download the invoice below.</p>`}
-  <div class="btns end"><button class="pri" id="pdf" ${cur.length?'':'disabled'}>Download PDF invoice</button>
+  <div class="btns end"><button class="pri" id="mail" ${cur.length?'':'disabled'}>Email invoice</button>
+    <button class="sec" id="pdf" ${cur.length?'':'disabled'}>Download PDF</button>
     <button class="sec" id="finish" ${cur.length?'':'disabled'}>Finish &amp; start new</button></div>
+  ${cur.length?`<p class="hint sendto">Emails go to ${esc(s.sendTo||'the address you enter')} · change in Invoice settings</p>`:''}
   <label class="inl">Invoice date<input type="date" id="invdate" value="${esc(S.current.invDate||todayISO())}"></label>
 </section>
 <section class="card" aria-labelledby="ph"><h2 id="ph">Past invoices</h2>
   ${S.history.length?`<ul class="past">${S.history.slice().reverse().map(h=>{const r=sortE(h.entries);return `<li>
     <span><b>${esc(long(h.date))}</b>${h.no?' · No. '+esc(h.no):''}<small>${r.length} classes · ${esc(short(r[0].date))} – ${esc(short(r[r.length-1].date))}</small></span>
-    <span class="a">${money(sum(r))}</span><button class="sec sm" data-hpdf="${h.id}">PDF</button><button class="sec sm" data-hopen="${h.id}">Reopen</button></li>`}).join('')}</ul>`:'<p class="empty">None yet.</p>'}
+    <span class="a">${money(sum(r))}</span><span class="btns pb"><button class="sec sm" data-hmail="${h.id}">Email</button><button class="sec sm" data-hpdf="${h.id}">PDF</button><button class="sec sm" data-hopen="${h.id}">Reopen</button></span></li>`}).join('')}</ul>`:'<p class="empty">None yet.</p>'}
 </section>
 <details class="card set" id="set" ${setOpen?'open':''}><summary><h2>Invoice settings</h2></summary>
   <div class="grp"><h3>Your details</h3>${detailsFields(s)}
@@ -305,6 +309,8 @@ function bind(){
       toast('Removed '+gone.desc,()=>{S.current.entries.push(gone);render();save()})}}
   $('#invdate').onchange=ev=>{S.current.invDate=ev.target.value;save()};
   $('#pdf').onclick=()=>makePdf(S.current.entries,S.current.invDate||todayISO(),S.settings.nextNo);
+  $('#mail').onclick=()=>emailInvoice(S.current.entries,S.current.invDate||todayISO(),S.settings.nextNo);
+  $$('[data-hmail]').forEach(b=>b.onclick=()=>{const h=S.history.find(x=>x.id===b.dataset.hmail);emailInvoice(h.entries,h.date,h.no,h.snap)});
   $('#finish').onclick=finish;
   $$('[data-hpdf]').forEach(b=>b.onclick=()=>{const h=S.history.find(x=>x.id===b.dataset.hpdf);makePdf(h.entries,h.date,h.no,h.snap)});
   $$('[data-hopen]').forEach(b=>b.onclick=()=>reopen(b.dataset.hopen));
@@ -374,8 +380,8 @@ async function saveFile(name,blob,okMsg){
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast(okMsg);
 }
 
-async function makePdf(entries,dateISO,no,snap){
-  if(!window.jspdf){toast('PDF maker still loading – try again in a moment');return}
+function buildPdf(entries,dateISO,no,snap){
+  if(!window.jspdf){toast('PDF maker still loading – try again in a moment');return null}
   const s=Object.assign({},S.settings,snap||{}),bank=Object.assign({},DEF.bank,s.bank||{}),rows=sortE(entries),total=sum(rows);
   const doc=new window.jspdf.jsPDF({unit:'pt',format:'a4'});
   const R=547,L=47,TOP=220,BOT=712,span=BOT-TOP;let rowH=31.5,chunk=rows.length;
@@ -405,7 +411,38 @@ async function makePdf(entries,dateISO,no,snap){
     doc.setFontSize(8);pay.forEach((t,i)=>doc.text(t,395,758+i*12));
   });
   const name=((s.name||'Class')+' invoice '+long(dateISO)).replace(/[\\/:*?"<>|]+/g,' ')+'.pdf';
-  saveFile(name,doc.output('blob'),'Invoice saved');
+  return {name,blob:doc.output('blob'),s,rows,total};
+}
+function makePdf(entries,dateISO,no,snap){const p=buildPdf(entries,dateISO,no,snap);if(p)saveFile(p.name,p.blob,'Invoice saved')}
+
+/* ---------- email: open the person's own email app with the invoice ready to send ---------- */
+const toB64=blob=>new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(String(fr.result).split(',')[1]);fr.onerror=no;fr.readAsDataURL(blob)});
+function mailText(p,dateISO,no){
+  const r=p.rows,who=p.s.name||'';
+  return {subject:'Invoice'+(no?' '+no:'')+(who?' – '+who:'')+' – '+long(dateISO),
+    body:`Hi,\n\nPlease find attached my invoice for ${r.length} class${r.length===1?'':'es'} ${r[0].date===r[r.length-1].date?'on '+short(r[0].date):'from '+short(r[0].date)+' to '+short(r[r.length-1].date)}, totalling ${money(p.total)}.\n\nThank you,\n${who}`};
+}
+function info(title,html,btn){
+  const d=$('#dlg');d.innerHTML=`<h3>${esc(title)}</h3>${html}<div class="btns">${btn||''}<button class="sec" id="dno">${btn?'Cancel':'Done'}</button></div>`;
+  return new Promise(r=>{const ok=$('#dok');if(ok)ok.onclick=()=>{d.close();r(true)};$('#dno').onclick=()=>{d.close();r(false)};d.showModal()});
+}
+async function emailInvoice(entries,dateISO,no,snap){
+  const to=(S.settings.sendTo||'').trim();
+  if(!to){toast('Add the address to email invoices to in Invoice settings');setOpen=true;render();$('#s_sendto').focus();return}
+  try{navigator.clipboard&&navigator.clipboard.writeText(to).catch(()=>{})}catch(e){}
+  const p=buildPdf(entries,dateISO,no,snap);if(!p)return;const m=mailText(p,dateISO,no);
+  if(CAP&&CAP.EmailComposer){try{await CAP.EmailComposer.open({to:[to],subject:m.subject,body:m.body,attachments:[{type:'base64',path:await toB64(p.blob),name:p.name}]})}
+    catch(e){toast('Couldn’t open your email app – try Download PDF instead')}return}
+  if(CAP){try{const w=await CAP.Filesystem.writeFile({path:p.name,data:await toB64(p.blob),directory:'CACHE'});
+      await CAP.Share.share({title:m.subject,text:m.body,dialogTitle:'Email invoice to '+to,files:[w.uri]})}catch(e){}return}
+  const file=new File([p.blob],p.name,{type:'application/pdf'});
+  if(!window.claude&&matchMedia('(pointer:coarse)').matches&&navigator.canShare&&navigator.canShare({files:[file]})){
+    if(!await info('Email invoice',`<p>Choose <b>Mail</b> (or your email app) next. The invoice is attached.</p><p class="addr">Send to <b>${esc(to)}</b> – it’s copied, so paste it into the To line.</p>`,'<button class="pri" id="dok">Continue</button>'))return;
+    try{await navigator.share({files:[file],title:m.subject,text:m.body})}catch(e){if(e&&e.name!=='AbortError')toast('Couldn’t open sharing – try Download PDF')}return}
+  await saveFile(p.name,p.blob,'Invoice saved');
+  const href='mailto:'+to.split(/[,;\s]+/).filter(Boolean).map(x=>encodeURIComponent(x).replace('%40','@')).join(',')+'?subject='+encodeURIComponent(m.subject)+'&body='+encodeURIComponent(m.body);
+  info('Email invoice',`<p>The PDF has been saved. Open a new email, attach <b>${esc(p.name)}</b> and send it to:</p><p class="addr"><b>${esc(to)}</b> (copied)</p>`,
+    `<a class="pri" id="dok" href="${esc(href)}" target="_blank" rel="noopener">Open email</a>`);
 }
 
 $('#root').innerHTML='<p class="loading">Loading your invoices…</p>';
